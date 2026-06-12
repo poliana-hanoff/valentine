@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Para a Flávia 🌻</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #fff; display: flex; justify-content: center; align-items: center; min-height: 100vh; font-family: Georgia, serif; }
+  #wrap { width: 680px; max-width: 100vw; position: relative; overflow: hidden; background: #fff; }
+  #cv { display: block; width: 100%; }
+  #txt {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    top: 50%; margin-top: -60px;
+    width: 560px; text-align: center;
+    opacity: 0; transition: opacity 1s;
+    line-height: 1.75; pointer-events: none;
+    font-style: italic; letter-spacing: 0.015em;
+  }
+  #prog { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 7px; opacity: 0.55; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #ccc; transition: background 0.4s; }
+  .dot.on { background: #c8922a; }
+  #overlay {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(255,255,255,0.93); transition: opacity 0.7s;
+  }
+  #overlay h1 { font-size: 22px; color: #3a2a10; font-style: italic; letter-spacing: 0.04em; margin-bottom: 22px; text-align: center; line-height: 1.5; }
+  #overlay span { font-size: 13px; color: #888; margin-top: 10px; font-style: italic; }
+  .btn {
+    padding: 10px 32px; border: none; border-radius: 24px;
+    background: linear-gradient(135deg, #c8922a, #e8b840);
+    color: #fff; font-size: 15px; font-family: Georgia, serif;
+    cursor: pointer; letter-spacing: 0.04em;
+    box-shadow: 0 2px 12px rgba(180,120,20,0.3);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 18px rgba(180,120,20,0.45); }
+  #btnRestart {
+    position: absolute; bottom: 12px; right: 14px;
+    opacity: 0; transition: opacity 0.6s;
+    padding: 6px 16px; border: 0.5px solid #aaa; border-radius: 20px;
+    background: rgba(255,255,255,0.85); cursor: pointer;
+    color: #555; font-size: 12px; font-family: Georgia, serif;
+  }
+  #btnRestart:hover { background: #f5f5f5; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="cv"></canvas>
+  <div id="txt"></div>
+  <div id="prog"></div>
+  <div id="overlay">
+    <h1>para Flávia, com amor</h1>
+    <button class="btn" id="btnStart">▶ Começar</button>
+  </div>
+  <button id="btnRestart">↺ rever</button>
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const wrap = document.getElementById('wrap');
+const txtEl = document.getElementById('txt');
+const progEl = document.getElementById('prog');
+const overlay = document.getElementById('overlay');
+const btnStart = document.getElementById('btnStart');
+const btnRestart = document.getElementById('btnRestart');
+
+const W = 680, H = 500;
+cv.width = W; cv.height = H;
+cv.style.width = '100%';
+wrap.style.height = H + 'px';
+
+// ─── Helpers ────────────────────────────────────────────────────
+function lerp(a, b, t) { return a + (b - a) * Math.max(0, Math.min(1, t)); }
+function ease(t) { return t < 0.5 ? 2*t*t : -1 + (4-2*t)*t; }
+
+const PX = 2.5; // pixel size — increase for blockier look, decrease for smoother
+function pixRect(x, y, w, h, col) {
+  ctx.fillStyle = col;
+  ctx.fillRect(Math.round(x)*PX, Math.round(y)*PX, w*PX, h*PX);
+}
+
+// ─── Scene drawing functions ──────────────────────────────────────
+function drawSky(top, bot) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, top); g.addColorStop(1, bot);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+}
+
+function drawGround(alpha = 1) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#5a9a28'; ctx.fillRect(0, H-52, W, 20);
+  ctx.fillStyle = '#7a5c28'; ctx.fillRect(0, H-34, W, 34);
+  for (let x = 6; x < W/PX; x += 6) {
+    const h1 = 4 + Math.round(Math.sin(x * 0.9) * 1.5);
+    pixRect(x, H/PX-22-h1, 2, h1, '#3a7010');
+    pixRect(x+2, H/PX-22-h1+2, 2, h1-2, '#4a8820');
+    pixRect(x+4, H/PX-22-h1-1, 2, h1+1, '#336010');
+  }
+  ctx.restore();
+}
+
+function drawSun(sx, sy, r, alpha = 1) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  const gx = Math.round(sx/PX), gy = Math.round(sy/PX), gr = Math.round(r/PX);
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    for (let d = gr+2; d <= gr+6; d++) {
+      pixRect(Math.round(gx+Math.cos(a)*d)-1, Math.round(gy+Math.sin(a)*d)-1, 2, 2, '#ffcc00');
+    }
+  }
+  for (let dy = -gr; dy <= gr; dy++) {
+    for (let dx = -gr; dx <= gr; dx++) {
+      if (dx*dx + dy*dy <= gr*gr) {
+        const t2 = 1 - (dx*dx+dy*dy)/(gr*gr);
+        pixRect(gx+dx, gy+dy, 1, 1, `rgb(255,${Math.round(lerp(200,248,t2))},${Math.round(lerp(80,160,t2))})`);
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function drawStars(alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  const ss = [[24,12],[52,6],[88,18],[124,8],[158,22],[192,5],[228,16],[264,10],
+              [300,24],[336,7],[372,19],[408,11],[444,20],[480,4],[516,15],
+              [552,22],[588,8],[624,17],[660,12],[80,34],[200,28],[360,30],[520,26]];
+  for (const [x, y] of ss) {
+    const gx = Math.round(x/PX), gy = Math.round(y/PX);
+    pixRect(gx, gy, 1, 1, '#ffffff');
+    pixRect(gx, gy-1, 1, 1, 'rgba(255,253,220,0.7)');
+    pixRect(gx, gy+1, 1, 1, 'rgba(255,253,220,0.7)');
+    pixRect(gx-1, gy, 1, 1, 'rgba(255,253,220,0.7)');
+    pixRect(gx+1, gy, 1, 1, 'rgba(255,253,220,0.7)');
+  }
+  ctx.restore();
+}
+
+function drawMoon(alpha) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  const mx = Math.round((W-90)/PX), my = Math.round(52/PX);
+  for (let dy = -9; dy <= 9; dy++) for (let dx = -9; dx <= 9; dx++)
+    if (dx*dx+dy*dy <= 81) pixRect(mx+dx, my+dy, 1, 1, '#e0d888');
+  for (let dy = -7; dy <= 7; dy++) for (let dx = -5; dx <= 9; dx++)
+    if ((dx-2)*(dx-2)+dy*dy <= 64) pixRect(mx+dx, my+dy, 1, 1, '#0a0e28');
+  ctx.restore();
+}
+
+function drawGlow(gx, gy, r, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha * 0.7;
+  const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, r);
+  g.addColorStop(0, 'rgba(255,235,80,0.95)');
+  g.addColorStop(0.35, 'rgba(255,200,40,0.5)');
+  g.addColorStop(1, 'rgba(255,170,0,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI*2); ctx.fill();
+  ctx.globalAlpha = alpha;
+  pixRect(Math.round(gx/PX)-1, Math.round(gy/PX)-1, 3, 3, '#fff8a0');
+  pixRect(Math.round(gx/PX), Math.round(gy/PX)-2, 1, 1, '#ffffff');
+  pixRect(Math.round(gx/PX), Math.round(gy/PX)+2, 1, 1, '#ffffff');
+  pixRect(Math.round(gx/PX)-2, Math.round(gy/PX), 1, 1, '#ffffff');
+  pixRect(Math.round(gx/PX)+2, Math.round(gy/PX), 1, 1, '#ffffff');
+  ctx.restore();
+}
+
+function drawWind(t, alpha) {
+  ctx.save(); ctx.globalAlpha = alpha * 0.15;
+  ctx.strokeStyle = '#a0ccee'; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const off = (t * 0.5 + i * 110) % W, y = 230 + i * 40;
+    ctx.beginPath(); ctx.moveTo(off, y);
+    ctx.bezierCurveTo(off+35, y-7, off+70, y+5, off+110, y-3);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawMedallion(hx, hy, hr, letter, col) {
+  const mx = Math.round(hx/PX), my = Math.round((hy+hr)/PX) + 5;
+  for (let dy = -5; dy <= 5; dy++) for (let dx = -5; dx <= 5; dx++)
+    if (dx*dx+dy*dy <= 25)
+      pixRect(mx+dx, my+dy, 1, 1, (dx*dx+dy*dy) < 10 ? '#ffe080' : '#d4a020');
+  for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++)
+    if (dx*dx+dy*dy <= 18) pixRect(mx+dx, my+dy, 1, 1, '#fff0a0');
+  ctx.save();
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = col;
+  ctx.fillText(letter, mx*PX, my*PX);
+  ctx.restore();
+}
+
+// ─── Main flower draw function ────────────────────────────────────
+// bx,by = base position | lean = stem lean angle | faceAngle = direction flower faces
+// scale = overall size  | medal = { letter, col } or null | alpha = transparency
+function drawFlower(bx, by, lean, faceAngle, scale = 1, medal = null, alpha = 1) {
+  ctx.save(); ctx.globalAlpha = alpha;
+  const stemH = Math.round(110 * scale / PX);
+  const gbx = Math.round(bx/PX), gby = Math.round(by/PX);
+  const tipGX = gbx + Math.round(Math.sin(lean) * stemH);
+  const tipGY = gby - stemH;
+  const steps = stemH * 2;
+
+  // Stem
+  for (let i = 0; i <= steps; i++) {
+    const tt = i / steps;
+    const sx = Math.round(gbx + (tipGX-gbx)*tt);
+    const sy = Math.round(gby + (tipGY-gby)*tt);
+    pixRect(sx, sy, i < steps*0.5 ? 2 : 3, 1, '#3a7a18');
+    if (i === Math.floor(steps * 0.35)) {
+      const ls = lean > 0.05 ? -5 : 3;
+      pixRect(sx+ls, sy, 6, 2, '#4a9020');
+      pixRect(sx+ls+1, sy-1, 4, 1, '#4a9020');
+      pixRect(sx+ls+2, sy-2, 3, 1, '#5aaa28');
+    }
+    if (i === Math.floor(steps * 0.62)) {
+      const ls = lean > 0.05 ? 3 : -7;
+      pixRect(sx+ls, sy, 5, 2, '#4a9020');
+      pixRect(sx+ls+1, sy-1, 3, 1, '#5aaa28');
+    }
+  }
+
+  // Head
+  const hr = Math.round(14 * scale);
+  const hpx = Math.round(tipGX*PX + Math.sin(faceAngle)*5);
+  const hpy = Math.round(tipGY*PX - Math.cos(faceAngle)*5 - hr);
+  const hgx = Math.round(hpx/PX), hgy = Math.round(hpy/PX), hgr = Math.round(hr/PX);
+
+  // Petals
+  for (let i = 0; i < 12; i++) {
+    const pa = faceAngle + i * (Math.PI*2/12), dist = hgr + 3;
+    const px2 = hgx + Math.round(Math.sin(pa)*dist);
+    const py2 = hgy - Math.round(Math.cos(pa)*dist);
+    const col1 = i%3===0 ? '#f5c518' : i%3===1 ? '#e8a800' : '#ffd020';
+    pixRect(px2-1, py2-1, 3, 3, col1);
+    pixRect(px2, py2, 2, 2, i%2===0 ? '#f0b800' : '#e8c800');
+    pixRect(hgx+Math.round(Math.sin(pa)*(dist+2)), hgy-Math.round(Math.cos(pa)*(dist+2)), 2, 2, col1);
+  }
+
+  // Disk
+  for (let dy = -hgr; dy <= hgr; dy++) for (let dx = -hgr; dx <= hgr; dx++) {
+    if (dx*dx+dy*dy <= hgr*hgr) {
+      const d2 = dx*dx+dy*dy, r2 = hgr*hgr;
+      pixRect(hgx+dx, hgy+dy, 1, 1, d2 < r2*0.25 ? '#7a3a08' : d2 < r2*0.6 ? '#5c2a04' : '#4a2004');
+    }
+  }
+  for (let dy = -hgr+2; dy < hgr-2; dy += 3) for (let dx = -hgr+2; dx < hgr-2; dx += 3)
+    if (dx*dx+dy*dy < (hgr-2)*(hgr-2)) pixRect(hgx+dx, hgy+dy, 1, 1, 'rgba(120,70,10,0.5)');
+
+  if (medal) drawMedallion(hgx*PX, hgy*PX, hgr*PX, medal.letter, medal.col);
+  ctx.globalAlpha = 1; ctx.restore();
+}
+
+// ─── Flower positions ─────────────────────────────────────────────
+// F1 = "P" (slightly lower), F2 = "F" (Flávia, slightly higher)
+const F1X = W * 0.38, F1Y = H - 46;  // ← adjust to move P's base
+const F2X = W * 0.62, F2Y = H - 60;  // ← adjust to move F's base
+
+// ─── Scenes ──────────────────────────────────────────────────────
+// d = duration in frames (~60fps). Increase to slow down a scene.
+const SCENES = [
+  { n: 'c1', d: 270 },
+  { n: 'c2', d: 260 },
+  { n: 'c3', d: 330 },
+  { n: 'c4', d: 210 },
+  { n: 'c5', d: 290 },
+  { n: 'c6', d: 280 },
+  { n: 'c7', d: 520 },
+];
+
+// ─── Texts ───────────────────────────────────────────────────────
+// at = frame to show | dur = how long visible | dark = dark background?
+// size = font size in px | txt = text (use \n for line break)
+const TEXTS = {
+  c1: [{ at: 30,  txt: 'Existem flores que passam a vida\nprocurando a luz.',       dur: 200, dark: false, size: 18 }],
+  c2: [{ at: 20,  txt: 'E, às vezes, no caminho,\nencontram alguém especial.',      dur: 200, dark: false, size: 18 }],
+  c3: [
+    { at: 15,  txt: 'Compartilhando dias.',                    dur: 90,  dark: false, size: 17 },
+    { at: 120, txt: 'Compartilhando sonhos.',                   dur: 90,  dark: false, size: 17 },
+    { at: 225, txt: 'Compartilhando a mesma direção.',          dur: 95,  dark: false, size: 17 },
+  ],
+  c4: [{ at: 25,  txt: 'Mas nem todos os dias têm sol.',        dur: 165, dark: true,  size: 18 }],
+  c5: [
+    { at: 40,  txt: 'Quando a luz desaparece...',               dur: 105, dark: true,  size: 18 },
+    { at: 170, txt: '...os girassóis voltam-se\num para o outro.', dur: 112, dark: true, size: 18 },
+  ],
+  c6: [
+    { at: 15,  txt: 'Porque algumas luzes não vêm do céu.',     dur: 130, dark: true,  size: 17 },
+    { at: 160, txt: 'Elas vêm de quem escolhe\nficar ao nosso lado.', dur: 115, dark: true, size: 17 },
+  ],
+  c7: [
+    { at: 30,  txt: 'Essa é uma pequena história\nde amor e dedicação.',              dur: 150, dark: true, size: 17 },
+    { at: 200, txt: 'A ti, Flávia,\nprometo a cumplicidade de ser\n luz na escuridão.', dur: 160, dark: true, size: 17 },
+    { at: 380, txt: 'Você é a minha luz.',                      dur: 110, dark: true,  size: 17 },
+    { at: 440, txt: 'Eu te amo.\nPra sempre. ❤',              dur: 110, dark: true,  size: 17 },
+  ],
+};
+
+// ─── State ────────────────────────────────────────────────────────
+const ND = SCENES.length;
+for (let i = 0; i < ND; i++) {
+  const d = document.createElement('div');
+  d.className = 'dot'; d.id = 'd' + i;
+  progEl.appendChild(d);
+}
+let scene = 0, t = 0, animId = null, lastTxt = -1;
+
+function showText(s, dark, size) {
+  txtEl.style.fontSize = (size || 17) + 'px';
+  txtEl.style.color = dark ? '#fff8e8' : '#1a1210';
+  txtEl.style.textShadow = dark
+    ? '0 1px 12px rgba(0,0,0,0.9), 0 0 30px rgba(0,0,0,0.7), 0 2px 4px rgba(0,0,0,0.8)'
+    : '0 1px 8px rgba(255,255,255,0.95), 0 0 20px rgba(255,255,255,0.8)';
+  txtEl.style.opacity = 0;
+  setTimeout(() => { txtEl.innerHTML = s.replace(/\n/g, '<br>'); txtEl.style.opacity = 1; }, 130);
+}
+function hideText() { txtEl.style.opacity = 0; }
+function updateDots() {
+  for (let i = 0; i < ND; i++) document.getElementById('d'+i).classList.toggle('on', i === scene);
+}
+
+// ─── Main render loop ─────────────────────────────────────────────
+function frame() {
+  const sc = SCENES[scene];
+  const p = Math.min(t / sc.d, 1);
+  const ep = ease(p);
+  ctx.clearRect(0, 0, W, H);
+
+  if (sc.n === 'c1') {
+    drawSky(`hsl(206,65%,${Math.round(lerp(97,82,ep))}%)`, `hsl(196,52%,${Math.round(lerp(93,85,ep))}%)`);
+    const sa = lerp(Math.PI*0.9, Math.PI*0.38, ep), sr = 160;
+    drawSun(W/2+Math.cos(sa)*sr*1.25, H*0.55+Math.sin(sa)*sr*0.68, 20, Math.min(1,p*5));
+    drawGround();
+    drawFlower(F1X, F1Y, -0.04, lerp(Math.PI*0.58, Math.PI*0.16, ep), lerp(0.55,0.92,ep), null, Math.min(1,p*4));
+
+  } else if (sc.n === 'c2') {
+    drawSky('#c4e8f8', '#aad8f5');
+    const sa = lerp(Math.PI*0.38, Math.PI*0.1, ep), sr = 160;
+    drawSun(W/2+Math.cos(sa)*sr*1.25, H*0.55+Math.sin(sa)*sr*0.68, 20);
+    drawGround(); drawWind(t, 1);
+    drawFlower(F1X, F1Y, -0.04+Math.sin(t*0.045)*0.025, lerp(Math.PI*0.16, Math.PI*0.07, ep), 0.92, null);
+    drawFlower(F2X, F2Y,  0.04+Math.sin(t*0.045+1.2)*0.025, lerp(-Math.PI*0.58, -Math.PI*0.07, ep), lerp(0.55,0.92,ep), null, Math.min(1,p*4));
+
+  } else if (sc.n === 'c3') {
+    const cyc = (t % 95) / 95;
+    const sa = Math.PI*0.92 - cyc*Math.PI*0.9, sr = 160;
+    const day = Math.max(0, Math.sin(cyc * Math.PI));
+    drawSky(`rgb(${Math.round(lerp(12,185,day))},${Math.round(lerp(20,225,day))},${Math.round(lerp(55,245,day))})`,
+            `rgb(${Math.round(lerp(8,155,day))},${Math.round(lerp(15,215,day))},${Math.round(lerp(50,238,day))})`);
+    drawStars(1-day); drawMoon(1-day);
+    drawSun(W/2+Math.cos(sa)*sr*1.25, H*0.55+Math.sin(sa)*sr*0.68, 20, day);
+    drawGround(lerp(0.5,1,day)); drawWind(t, day);
+    const fa = day < 0.3 ? lerp(0, -Math.PI*0.46, 1-day) : Math.PI*0.07;
+    drawFlower(F1X, F1Y, -0.04+Math.sin(t*0.04)*0.02*day,  fa, 0.92, null);
+    drawFlower(F2X, F2Y,  0.04+Math.sin(t*0.04+1.2)*0.02*day, -fa, 0.92, null);
+
+  } else if (sc.n === 'c4') {
+    const r=Math.round(lerp(175,16,ep)), g=Math.round(lerp(218,20,ep)), b=Math.round(lerp(242,65,ep));
+    drawSky(`rgb(${r},${g},${b})`, `rgb(${Math.round(lerp(155,10,ep))},${Math.round(lerp(195,16,ep))},${Math.round(lerp(232,55,ep))})`);
+    drawStars(ep*0.85); drawMoon(ep*0.75);
+    drawSun(W*0.72, lerp(H*0.3, H+40, ep), 20, lerp(1,0,p*1.5));
+    drawGround(lerp(1,0.52,ep));
+    drawFlower(F1X, F1Y, -0.04, lerp(Math.PI*0.07, 0, ep), 0.92, null);
+    drawFlower(F2X, F2Y,  0.04, lerp(-Math.PI*0.07, 0, ep), 0.92, null);
+
+  } else if (sc.n === 'c5') {
+    const dk = lerp(0.22, 0.09, Math.min(1, p*2));
+    drawSky(`hsl(228,42%,${Math.round(dk*100)}%)`, `hsl(240,52%,${Math.round(dk*78)}%)`);
+    drawStars(Math.min(1,p*2)); drawMoon(Math.min(1,p*1.8)); drawGround(0.5);
+    const tp = Math.max(0, (p-0.44)/0.56);
+    const lean = lerp(0, 0.4, ease(tp)), face = lerp(0, Math.PI*0.52, ease(tp));
+    drawFlower(F1X, F1Y,  lean, -face, 0.92, null);
+    drawFlower(F2X, F2Y, -lean,  face, 0.92, null);
+    if (p > 0.7) drawGlow(W/2, lerp(F1Y,F2Y,0.5)-82, 50, ease((p-0.7)/0.3));
+
+  } else if (sc.n === 'c6') {
+    drawSky('#0c1022', '#101530');
+    drawStars(1); drawMoon(1); drawGround(0.5);
+    drawFlower(F1X, F1Y,  0.4, -Math.PI*0.52, 0.92, null);
+    drawFlower(F2X, F2Y, -0.4,  Math.PI*0.52, 0.92, null);
+    drawGlow(W/2, lerp(F1Y,F2Y,0.5)-82, lerp(50,78,ease(p)), 0.95);
+
+  } else if (sc.n === 'c7') {
+    drawSky('#090c1c', '#0e1230');
+    drawStars(1); drawMoon(1); drawGround(0.5);
+    // ← Change letter/col here to personalise the medallions
+    const mP = { letter: 'P', col: '#5a2800' };
+    const mF = { letter: 'F', col: '#5a0030' };
+    drawFlower(F1X, F1Y,  0.4, -Math.PI*0.52, 0.92, mP);
+    drawFlower(F2X, F2Y, -0.4,  Math.PI*0.52, 0.92, mF);
+    drawGlow(W/2, lerp(F1Y,F2Y,0.5)-82, lerp(78,110,ease(p)), 1);
+    const nS = 14;
+    for (let i = 0; i < nS; i++) {
+      const a = i*Math.PI*2/nS + t*0.013;
+      const sr2 = lerp(60, 90, Math.sin(t*0.04+i)*0.5+0.5);
+      const sx = W/2 + Math.cos(a)*sr2, sy = lerp(F1Y,F2Y,0.5)-82 + Math.sin(a)*sr2*0.45;
+      const sp = Math.sin(t*0.055+i*1.1)*0.5+0.5;
+      ctx.save(); ctx.globalAlpha = sp*0.72;
+      pixRect(Math.round(sx/PX), Math.round(sy/PX), 1, 1, '#FFD700');
+      pixRect(Math.round(sx/PX), Math.round(sy/PX)-1, 1, 1, 'rgba(255,215,0,0.6)');
+      pixRect(Math.round(sx/PX), Math.round(sy/PX)+1, 1, 1, 'rgba(255,215,0,0.6)');
+      pixRect(Math.round(sx/PX)-1, Math.round(sy/PX), 1, 1, 'rgba(255,215,0,0.6)');
+      pixRect(Math.round(sx/PX)+1, Math.round(sy/PX), 1, 1, 'rgba(255,215,0,0.6)');
+      ctx.restore();
+    }
+    if (p > 0.9) btnRestart.style.opacity = '1';
+  }
+
+  // Text cues
+  const txts = TEXTS[sc.n] || [];
+  for (const tx of txts) {
+    if (t === tx.at && lastTxt !== tx.at) { showText(tx.txt, tx.dark, tx.size); lastTxt = tx.at; }
+    if (t === tx.at + tx.dur) hideText();
+  }
+
+  t++;
+  if (t >= sc.d + 40) {
+    hideText(); lastTxt = -1;
+    if (scene < SCENES.length - 1) { scene++; t = 0; updateDots(); }
+    else { cancelAnimationFrame(animId); return; }
+  }
+  animId = requestAnimationFrame(frame);
+}
+
+// ─── Init ─────────────────────────────────────────────────────────
+function startAnim() {
+  overlay.style.opacity = '0';
+  setTimeout(() => { overlay.style.display = 'none'; }, 700);
+  scene = 0; t = 0; lastTxt = -1;
+  updateDots();
+  animId = requestAnimationFrame(frame);
+}
+
+btnStart.addEventListener('click', startAnim);
+btnRestart.addEventListener('click', () => {
+  cancelAnimationFrame(animId);
+  scene = 0; t = 0; lastTxt = -1;
+  hideText(); btnRestart.style.opacity = '0';
+  updateDots();
+  animId = requestAnimationFrame(frame);
+});
+
+// Preview first frame
+drawSky('hsl(206,65%,97%)', 'hsl(196,52%,93%)');
+drawGround();
+drawFlower(F1X, F1Y, -0.04, Math.PI*0.58, 0.55, null, 0.5);
+</script>
+</body>
+</html>
